@@ -10,9 +10,16 @@
 a.btn{display:block;margin-top:8px;color:#071a2b;background:#5fd4ff;padding:10px;border-radius:8px;text-align:center}
 form{display:flex;gap:8px}input[type=text]{flex:1;min-width:0;padding:12px;border-radius:8px;border:1px solid #5fd4ff;background:#0f2d47;color:#fff}
 button{cursor:pointer}form button{border:0;border-radius:8px;background:#5fd4ff;padding:0 16px}label{margin:8px 0}
+body{background:linear-gradient(#5fd4ff12 1px,transparent 1px) 0 0/28px 28px,linear-gradient(90deg,#5fd4ff12 1px,transparent 1px) 0 0/28px 28px,radial-gradient(circle at 50% 0,#0c3355,#020812 70%)}
+#orb{position:relative;margin:14px auto;box-shadow:0 0 30px #5fd4ff88,inset 0 0 30px #5fd4ff55;letter-spacing:2px}
+#orb::before,#orb::after{content:"";position:absolute;inset:-10px;border-radius:50%;border:2px solid transparent;border-top-color:#5fd4ff;border-bottom-color:#b07cff;animation:g 4s linear infinite}
+#orb::after{inset:6px;animation:g 2s linear infinite reverse}@keyframes g{to{transform:rotate(360deg)}}
+#log p{border:1px solid #5fd4ff44;background:#0a2038cc}.bar{display:flex;gap:8px}.bar>*{flex:1;min-width:0;padding:8px;border-radius:8px;border:1px solid #5fd4ff;background:#0a2038;color:#e8f6ff}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style></head><body>
 <button id="orb">Falar</button>
-<label><input type="checkbox" id="always"> Escuta contínua (diga “Jarvis…”)</label>
+<div class="bar"><select id="genero" aria-label="Tipo de voz"><option value="f">Voz feminina</option><option value="m">Voz masculina</option></select><select id="voz" aria-label="Voz do aparelho"></select><button id="key">Ligar IA</button></div>
+<label><input type="checkbox" id="always"> Conversa em tempo real</label>
 <div id="log" aria-live="polite"></div>
 <form id="f"><input type="text" id="t" placeholder="Ou digite um comando" autocomplete="off"><button>Enviar</button></form>
 <script>
@@ -20,8 +27,18 @@ const APPS={youtube:'https://youtube.com',whatsapp:'https://wa.me/',instagram:'h
 const $=id=>document.getElementById(id),enc=encodeURIComponent;
 function add(txt,cls){const p=document.createElement('p');p.className=cls||'';p.textContent=txt;$('log').append(p);p.scrollIntoView();return p}
 const R=window.SpeechRecognition||window.webkitSpeechRecognition;let rec,ouvindo=false,falando=false;
+const vozes=()=>speechSynthesis.getVoices().filter(v=>/^pt/i.test(v.lang));
+function listar(){$('voz').replaceChildren(...(vozes().length?vozes().map((v,i)=>new Option('Voz '+(i+1)+' ('+v.lang+')',i)):[new Option('Voz padrão',0)]))}
+speechSynthesis.onvoiceschanged=listar;listar();
+const chave=()=>{try{return localStorage.chave||''}catch(e){return''}};let hist=[],pensando=false;
+async function ia(t){pensando=true;rec&&rec.abort();const p=add('Pensando…');const msgs=[...hist,{role:'user',content:t}];
+try{const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':chave(),'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+body:JSON.stringify({model:'claude-haiku-5-5',max_tokens:500,system:'Você é o Jarvis, um assistente de voz que usa o modelo Claude. Responda em português do Brasil, em até 3 frases, sem markdown.',messages:msgs})});
+const d=await r.json();if(!r.ok)throw new Error(d.error?.message||r.status);
+const x=d.content.filter(b=>b.type=='text').map(b=>b.text).join(' ');if(!x)throw new Error('resposta vazia');hist=[...msgs,{role:'assistant',content:x}].slice(-8);p.remove();pensando=false;say(x)}
+catch(e){p.remove();pensando=false;say('Não consegui falar com a IA.');add('Erro: '+e.message)}}
 function say(txt){const p=add(txt);falando=true;rec&&rec.abort();speechSynthesis.cancel();
-const u=new SpeechSynthesisUtterance(txt);u.lang='pt-BR';u.onend=u.onerror=()=>{falando=false;if($('always').checked)ouvir()};speechSynthesis.speak(u);return p}
+const u=new SpeechSynthesisUtterance(txt);u.lang='pt-BR';const v=vozes()[$('voz').value];if(v)u.voice=v;u.pitch=$('genero').value=='m'?0.6:1.25;u.onend=u.onerror=()=>{falando=false;if($('always').checked)ouvir()};speechSynthesis.speak(u);return p}
 function abrir(url,nome){const p=say('Abrindo '+nome+'.');const a=document.createElement('a');a.className='btn';a.href=url;a.target='_blank';a.textContent='Abrir '+nome;p.append(a);window.open(url,'_blank')}
 const ler=()=>{try{return JSON.parse(localStorage.notas||'[]')}catch(e){return[]}};
 async function clima(){try{const pos=await new Promise((ok,no)=>navigator.geolocation.getCurrentPosition(ok,no,{timeout:10000}));
@@ -41,19 +58,23 @@ if(/minhas (notas|anotações)/.test(c))return say(ler().join('. ')||'Você não
 if(/apagar (as )?(notas|anotações)/.test(c)){localStorage.removeItem('notas');return say('Notas apagadas.')}
 if(m=c.match(/(?:timer|cronômetro|temporizador|me avise em).*?(\d+) *(segundo|minuto)/)){setTimeout(()=>{navigator.vibrate&&navigator.vibrate([500,200,500]);say('Tempo esgotado!')},m[1]*(m[2]=='minuto'?60000:1000));return say(`Contando ${m[1]} ${m[2]}(s). Deixe o Jarvis aberto.`)}
 if(m=c.match(/(\d+(?:[.,]\d+)?) *(\+|-|x|\*|\/|mais|menos|vezes|dividido por) *(\d+(?:[.,]\d+)?)/)){const a=+m[1].replace(',','.'),b=+m[3].replace(',','.'),o=m[2];const r=/\+|mais/.test(o)?a+b:/-|menos/.test(o)?a-b:/x|\*|vezes/.test(o)?a*b:a/b;return say(isFinite(r)?'O resultado é '+(+r.toFixed(4)).toLocaleString('pt-BR'):'Não dá para dividir por zero.')}
-if(/hora/.test(c))return say('São '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}));
+if(/que horas|hora certa|^horas$/.test(c))return say('São '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}));
 if(/que dia|data de hoje/.test(c))return say(new Date().toLocaleDateString('pt-BR',{dateStyle:'full'}));
 if(/clima|temperatura/.test(c))return clima();
 if(/bateria/.test(c)){if(!navigator.getBattery)return say('Este celular não informa a bateria.');const b=await navigator.getBattery();return say(`Bateria em ${Math.round(b.level*100)} por cento.`)}
 if(/piada/.test(c))return say('Por que o computador foi ao médico? Porque pegou um vírus.');
 if(/quem (é|e) você/.test(c))return say('Sou o Jarvis, seu assistente.');
 if(/ajuda|o que você faz/.test(c))return say('Diga: abrir YouTube, tocar uma música, pesquisar, rota para, ligar para um número, mandar mensagem, anotar, minhas notas, timer de 5 minutos, horas, clima ou bateria.');
+if(chave())return ia(c);
 const p=say('Ainda não sei responder isso. Toque no botão se quiser pesquisar.');const a=document.createElement('a');a.className='btn';a.href='https://google.com/search?q='+enc(c);a.target='_blank';a.textContent='Pesquisar no Google';p.append(a)}
-function ouvir(){if(!R)return say('Seu navegador não reconhece voz. Use o Chrome no Android.');if(ouvindo||falando)return;
+function ouvir(){if(!R)return say('Seu navegador não reconhece voz. Use o Chrome no Android.');if(ouvindo||falando||pensando)return;
 rec=new R();rec.lang='pt-BR';rec.onstart=()=>{ouvindo=true;$('orb').className='on'};
-rec.onresult=e=>{const t=e.results[0][0].transcript;if(!$('always').checked||/jarvis/i.test(t))comando(t.replace(/.*?(?=jarvis)/i,''))};
+rec.onresult=e=>{const t=e.results[0][0].transcript;if(/^(jarvis )?(parar|pare|tchau)/i.test(t)){$('always').checked=false;return say('Até logo.')}
+if(!$('always').checked||chave()||/jarvis/i.test(t))comando(t.replace(/.*?(?=jarvis)/i,''))};
 rec.onerror=e=>{if(e.error=='not-allowed'){$('always').checked=false;add('Libere o microfone nas permissões do site.')}};
-rec.onend=()=>{ouvindo=false;$('orb').className='';if($('always').checked&&!falando)setTimeout(ouvir,400)};rec.start()}
+rec.onend=()=>{ouvindo=false;$('orb').className='';if($('always').checked&&!falando&&!pensando)setTimeout(ouvir,400)};rec.start()}
+$('genero').onchange=$('voz').onchange=()=>say('Olá, esta é a minha voz.');
+$('key').onclick=()=>{const k=prompt('Cole sua chave da API da Anthropic (vazio para desligar):');if(k===null)return;try{localStorage.chave=k.trim()}catch(e){}hist=[];say(k.trim()?'Chave salva.':'IA desligada.')};
 $('orb').onclick=ouvir;$('always').onchange=e=>e.target.checked?ouvir():rec&&rec.abort();
 $('f').onsubmit=e=>{e.preventDefault();const v=$('t').value.trim();if(v)comando(v);$('t').value=''};
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
