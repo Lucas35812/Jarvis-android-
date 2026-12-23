@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jarvis</title><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#071a2b">
+<style>
+*{box-sizing:border-box}body{margin:0;height:100dvh;display:flex;flex-direction:column;background:#071a2b;color:#e8f6ff;font:16px system-ui,sans-serif;padding:16px}
+#orb{width:150px;height:150px;flex:none;margin:8px auto;border-radius:50%;border:3px double #5fd4ff;background:radial-gradient(#5fd4ff 0 18%,#0d3a5c 45%,transparent 70%);color:#fff;font-size:18px}
+#orb.on{animation:p 1s infinite alternate}@keyframes p{to{transform:scale(1.08);box-shadow:0 0 40px #5fd4ff}}
+#log{flex:1;overflow:auto}#log p{margin:8px 0;padding:10px 14px;border-radius:12px;background:#0f2d47}#log p.eu{margin-left:20%;background:#155a7d}
+a.btn{display:block;margin-top:8px;color:#071a2b;background:#5fd4ff;padding:10px;border-radius:8px;text-align:center}
+form{display:flex;gap:8px}input[type=text]{flex:1;min-width:0;padding:12px;border-radius:8px;border:1px solid #5fd4ff;background:#0f2d47;color:#fff}
+button{cursor:pointer}form button{border:0;border-radius:8px;background:#5fd4ff;padding:0 16px}label{margin:8px 0}
+</style></head><body>
+<button id="orb">Falar</button>
+<label><input type="checkbox" id="always"> Escuta contínua (diga “Jarvis…”)</label>
+<div id="log" aria-live="polite"></div>
+<form id="f"><input type="text" id="t" placeholder="Ou digite um comando" autocomplete="off"><button>Enviar</button></form>
+<script>
+const APPS={youtube:'https://youtube.com',whatsapp:'https://wa.me/',instagram:'https://instagram.com',facebook:'https://facebook.com',tiktok:'https://tiktok.com',spotify:'https://open.spotify.com',netflix:'https://netflix.com',telegram:'https://t.me/',gmail:'https://mail.google.com',maps:'https://maps.google.com',mapas:'https://maps.google.com',google:'https://google.com',github:'https://github.com',twitter:'https://x.com',uber:'https://m.uber.com',calendário:'https://calendar.google.com',agenda:'https://calendar.google.com',fotos:'https://photos.google.com'};
+const $=id=>document.getElementById(id),enc=encodeURIComponent;
+function add(txt,cls){const p=document.createElement('p');p.className=cls||'';p.textContent=txt;$('log').append(p);p.scrollIntoView();return p}
+const R=window.SpeechRecognition||window.webkitSpeechRecognition;let rec,ouvindo=false,falando=false;
+function say(txt){const p=add(txt);falando=true;rec&&rec.abort();speechSynthesis.cancel();
+const u=new SpeechSynthesisUtterance(txt);u.lang='pt-BR';u.onend=u.onerror=()=>{falando=false;if($('always').checked)ouvir()};speechSynthesis.speak(u);return p}
+function abrir(url,nome){const p=say('Abrindo '+nome+'.');const a=document.createElement('a');a.className='btn';a.href=url;a.target='_blank';a.textContent='Abrir '+nome;p.append(a);window.open(url,'_blank')}
+const ler=()=>{try{return JSON.parse(localStorage.notas||'[]')}catch(e){return[]}};
+async function clima(){try{const pos=await new Promise((ok,no)=>navigator.geolocation.getCurrentPosition(ok,no,{timeout:10000}));
+const {latitude:a,longitude:o}=pos.coords;const d=await(await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${a}&longitude=${o}&current=temperature_2m`)).json();
+say(`Agora faz ${Math.round(d.current.temperature_2m)} graus aí.`)}catch(e){say('Não consegui ver o clima. Verifique a internet e a permissão de localização.')}}
+async function comando(orig){add(orig,'eu');const c=orig.toLowerCase().replace(/^(ok |ei )?jarvis[,.!]?\s*/,'').replace(/[.?!]$/,'').trim();let m;
+if(!c)return say('Sim, senhor?');
+if(m=c.match(/^(?:abr[aei]r?) (?:o |a )?(.+)/)){const n=m[1];return abrir(APPS[n]||'https://play.google.com/store/search?c=apps&q='+enc(n),APPS[n]?n:n+' na Play Store')}
+if(m=c.match(/^(?:tocar?|toque) (.+)/))return abrir('https://youtube.com/results?search_query='+enc(m[1]),m[1]+' no YouTube');
+if(m=c.match(/^(?:pesquis\w+|procur\w+|busc\w+) (?:por |sobre )?(.+)/))return abrir('https://google.com/search?q='+enc(m[1]),'a pesquisa');
+if(m=c.match(/^(?:ir para|navegar para|rota para|como chegar (?:em|a|ao|na|no)) (.+)/))return abrir('https://www.google.com/maps/dir/?api=1&destination='+enc(m[1]),'a rota');
+if(m=c.match(/^(?:ligar?|ligue) (?:para )?([\d\s()+-]{3,})/))return abrir('tel:'+m[1].replace(/[^\d+]/g,''),'o telefone');
+if(m=c.match(/^(?:mandar?|mande|enviar?|envie) (?:uma )?mensagem (.+)/))return abrir('https://wa.me/?text='+enc(m[1]),'o WhatsApp');
+if(m=c.match(/^(?:anot\w+|lembr\w+ que) (.+)/)){try{localStorage.notas=JSON.stringify([...ler(),m[1]])}catch(e){return say('Não consegui salvar.')}return say('Anotado.')}
+if(/minhas (notas|anotações)/.test(c))return say(ler().join('. ')||'Você não tem notas.');
+if(/apagar (as )?(notas|anotações)/.test(c)){localStorage.removeItem('notas');return say('Notas apagadas.')}
+if(m=c.match(/(?:timer|cronômetro|temporizador|me avise em).*?(\d+) *(segundo|minuto)/)){setTimeout(()=>{navigator.vibrate&&navigator.vibrate([500,200,500]);say('Tempo esgotado!')},m[1]*(m[2]=='minuto'?60000:1000));return say(`Contando ${m[1]} ${m[2]}(s). Deixe o Jarvis aberto.`)}
+if(m=c.match(/(\d+(?:[.,]\d+)?) *(\+|-|x|\*|\/|mais|menos|vezes|dividido por) *(\d+(?:[.,]\d+)?)/)){const a=+m[1].replace(',','.'),b=+m[3].replace(',','.'),o=m[2];const r=/\+|mais/.test(o)?a+b:/-|menos/.test(o)?a-b:/x|\*|vezes/.test(o)?a*b:a/b;return say(isFinite(r)?'O resultado é '+(+r.toFixed(4)).toLocaleString('pt-BR'):'Não dá para dividir por zero.')}
+if(/hora/.test(c))return say('São '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}));
+if(/que dia|data de hoje/.test(c))return say(new Date().toLocaleDateString('pt-BR',{dateStyle:'full'}));
+if(/clima|temperatura/.test(c))return clima();
+if(/bateria/.test(c)){if(!navigator.getBattery)return say('Este celular não informa a bateria.');const b=await navigator.getBattery();return say(`Bateria em ${Math.round(b.level*100)} por cento.`)}
+if(/piada/.test(c))return say('Por que o computador foi ao médico? Porque pegou um vírus.');
+if(/quem (é|e) você/.test(c))return say('Sou o Jarvis, seu assistente.');
+if(/ajuda|o que você faz/.test(c))return say('Diga: abrir YouTube, tocar uma música, pesquisar, rota para, ligar para um número, mandar mensagem, anotar, minhas notas, timer de 5 minutos, horas, clima ou bateria.');
+abrir('https://google.com/search?q='+enc(c),'a pesquisa')}
+function ouvir(){if(!R)return say('Seu navegador não reconhece voz. Use o Chrome no Android.');if(ouvindo||falando)return;
+rec=new R();rec.lang='pt-BR';rec.onstart=()=>{ouvindo=true;$('orb').className='on'};
+rec.onresult=e=>{const t=e.results[0][0].transcript;if(!$('always').checked||/jarvis/i.test(t))comando(t.replace(/.*?(?=jarvis)/i,''))};
+rec.onerror=e=>{if(e.error=='not-allowed'){$('always').checked=false;add('Libere o microfone nas permissões do site.')}};
+rec.onend=()=>{ouvindo=false;$('orb').className='';if($('always').checked&&!falando)setTimeout(ouvir,400)};rec.start()}
+$('orb').onclick=ouvir;$('always').onchange=e=>e.target.checked?ouvir():rec&&rec.abort();
+$('f').onsubmit=e=>{e.preventDefault();const v=$('t').value.trim();if(v)comando(v);$('t').value=''};
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+add('Toque em Falar e diga “ajuda”.');
+</script></body></html>
