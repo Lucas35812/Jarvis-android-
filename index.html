@@ -27,8 +27,9 @@ const ler=()=>{try{return JSON.parse(localStorage.notas||'[]')}catch(e){return[]
 async function clima(){try{const pos=await new Promise((ok,no)=>navigator.geolocation.getCurrentPosition(ok,no,{timeout:10000}));
 const {latitude:a,longitude:o}=pos.coords;const d=await(await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${a}&longitude=${o}&current=temperature_2m`)).json();
 say(`Agora faz ${Math.round(d.current.temperature_2m)} graus aí.`)}catch(e){say('Não consegui ver o clima. Verifique a internet e a permissão de localização.')}}
-async function comando(orig){add(orig,'eu');const c=orig.toLowerCase().replace(/^(ok |ei )?jarvis[,.!]?\s*/,'').replace(/[.?!]$/,'').trim();let m;
-if(!c)return say('Sim, senhor?');
+async function comando(orig){add(orig,'eu');const c=orig.toLowerCase().replace(/^(?:(?:oi|olá|ola|ok|ei|opa|e aí|bom dia|boa tarde|boa noite)(?=[\s,.!?]|$)[,.!]?\s*)?(?:jarvis[,.!]?\s*)?/,'').replace(/[.?!]$/,'').trim();let m;
+if(!c)return say('Olá! Como posso ajudar?');
+if(/^tudo (bem|bom)/.test(c))return say('Tudo ótimo! E com você?');
 if(m=c.match(/^(?:abr[aei]r?) (?:o |a )?(.+)/)){const n=m[1];return abrir(APPS[n]||'https://play.google.com/store/search?c=apps&q='+enc(n),APPS[n]?n:n+' na Play Store')}
 if(m=c.match(/^(?:tocar?|toque) (.+)/))return abrir('https://youtube.com/results?search_query='+enc(m[1]),m[1]+' no YouTube');
 if(m=c.match(/^(?:pesquis\w+|procur\w+|busc\w+) (?:por |sobre )?(.+)/))return abrir('https://google.com/search?q='+enc(m[1]),'a pesquisa');
@@ -47,7 +48,7 @@ if(/bateria/.test(c)){if(!navigator.getBattery)return say('Este celular não inf
 if(/piada/.test(c))return say('Por que o computador foi ao médico? Porque pegou um vírus.');
 if(/quem (é|e) você/.test(c))return say('Sou o Jarvis, seu assistente.');
 if(/ajuda|o que você faz/.test(c))return say('Diga: abrir YouTube, tocar uma música, pesquisar, rota para, ligar para um número, mandar mensagem, anotar, minhas notas, timer de 5 minutos, horas, clima ou bateria.');
-abrir('https://google.com/search?q='+enc(c),'a pesquisa')}
+const p=say('Ainda não sei responder isso. Toque no botão se quiser pesquisar.');const a=document.createElement('a');a.className='btn';a.href='https://google.com/search?q='+enc(c);a.target='_blank';a.textContent='Pesquisar no Google';p.append(a)}
 function ouvir(){if(!R)return say('Seu navegador não reconhece voz. Use o Chrome no Android.');if(ouvindo||falando)return;
 rec=new R();rec.lang='pt-BR';rec.onstart=()=>{ouvindo=true;$('orb').className='on'};
 rec.onresult=e=>{const t=e.results[0][0].transcript;if(!$('always').checked||/jarvis/i.test(t))comando(t.replace(/.*?(?=jarvis)/i,''))};
